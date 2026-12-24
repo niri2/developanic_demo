@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="robots" content="noindex">
+<title>デベロッぱにっく！ 体験版</title>
+<!-- URLを貼ったときのサムネイル表示。BASE は server.py / make_pages.py が公開先のURLに置き換える -->
+<meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website">
+<meta property="og:title" content="デベロッぱにっく！ 体験版">
+<meta property="og:url" content="https://niri2.github.io/developanic_demo/">
+<meta property="og:image" content="https://niri2.github.io/developanic_demo/thumb.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<style>
+  :root { --scale: 3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #17212e; color: #e7f4ff;
+         font-family: "Yu Gothic UI", "Meiryo", sans-serif;
+         display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 12px; }
+  #screen { position: relative; width: calc(240px * var(--scale)); height: calc(160px * var(--scale)); background: #000; }
+  canvas { display: block; width: 100% !important; height: 100% !important; image-rendering: pixelated; outline: none; }
+  #start { position: absolute; inset: 0; width: 100%; border: 0; padding: 16px; background: #275b89; color: inherit;
+           font-family: inherit; font-size: 20px; font-weight: 600; cursor: pointer; }
+  #start:disabled { cursor: default; background: #1d3f5e; }
+  #start:focus-visible { outline: 3px solid #a9d7ff; outline-offset: -6px; }
+  #start[hidden] { display: none; }
+  dl { margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 20px; font-size: 14px; }
+  dl div { display: flex; gap: 6px; align-items: baseline; }
+  dt { padding: 0 7px; border: 1px solid #7fb0d8; border-radius: 4px; }
+  dd { margin: 0; }
+
+  #credit { margin: 0; font-size: 12px; opacity: .75; }
+  #credit a { color: inherit; }
+  .touch #credit { padding: 6px; }
+  @media (orientation: landscape) { .touch #credit { display: none; } }
+
+  /* タッチ操作（スマホ・タブレットだけ表示） */
+  #pad { display: none; }
+  .touch #keys { display: none; }
+  .touch body, .touch #pad { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+  .touch body { overflow: hidden; height: 100dvh; min-height: 0; padding: 0; gap: 0; justify-content: flex-start; }
+  .touch #pad { display: block; position: fixed; inset: 0; pointer-events: none; }
+  #pad > * { position: absolute; display: grid; place-items: center; pointer-events: auto;
+             background: rgb(127 176 216 / .28); border: 2px solid rgb(231 244 255 / .55); color: #fff;
+             font-weight: 700; font-size: 20px; touch-action: none; }
+  #pad > .on { background: rgb(169 215 255 / .75); color: #17212e; }
+  #dpad { width: 156px; height: 156px; border-radius: 50%; left: calc(12px + env(safe-area-inset-left)); bottom: calc(56px + env(safe-area-inset-bottom)); }
+  #dpad::before { content: ""; width: 100%; height: 100%; border-radius: 50%;
+                  background: linear-gradient(#fff,#fff) center/34% 2px no-repeat, linear-gradient(#fff,#fff) center/2px 34% no-repeat; opacity: .6; }
+  #pad .round { width: 76px; height: 76px; border-radius: 50%; }
+  #pad .bar { width: 84px; height: 44px; border-radius: 12px; }
+  [data-key=a] { right: calc(12px + env(safe-area-inset-right)); bottom: calc(128px + env(safe-area-inset-bottom)); }
+  [data-key=b] { right: calc(92px + env(safe-area-inset-right)); bottom: calc(72px + env(safe-area-inset-bottom)); }
+  [data-key=l] { left: calc(12px + env(safe-area-inset-left)); bottom: calc(232px + env(safe-area-inset-bottom)); }
+  [data-key=r] { right: calc(12px + env(safe-area-inset-right)); bottom: calc(232px + env(safe-area-inset-bottom)); }
+  #pad .start, #pad .select { left: 50%; width: 96px; height: 36px; font-size: 14px; bottom: calc(10px + env(safe-area-inset-bottom)); }
+  #pad .start { margin-left: 8px; }
+  #pad .select { margin-left: -104px; }
+  @media (orientation: landscape) {
+    .touch body { justify-content: center; }
+    #dpad { bottom: calc(20px + env(safe-area-inset-bottom)); }
+    [data-key=a] { bottom: calc(92px + env(safe-area-inset-bottom)); }
+    [data-key=b] { bottom: calc(24px + env(safe-area-inset-bottom)); right: calc(70px + env(safe-area-inset-right)); }
+    [data-key=l], [data-key=r] { bottom: auto; top: 12px; }
+    /* 幅は、ゲーム画面左下の残弾表示に重ならない大きさ */
+    #pad .start, #pad .select { width: 68px; height: 30px; font-size: 12px; bottom: calc(6px + env(safe-area-inset-bottom)); }
+    #pad .select { margin-left: -76px; }
+  }
+</style>
+</head>
+<body>
+<div id="screen">
+  <canvas id="canvas" width="240" height="160" tabindex="-1"></canvas>
+  <button id="start" disabled>読み込み中…</button>
+</div>
+<dl id="keys">
+  <div><dt>矢印キー</dt><dd>移動</dd></div>
+  <div><dt>X</dt><dd>Aボタン（ジャンプ・決定）</dd></div>
+  <div><dt>Z</dt><dd>Bボタン（ショット・長押しでチャージ）</dd></div>
+  <div><dt>A</dt><dd>Lスキル</dd></div>
+  <div><dt>S</dt><dd>Rスキル</dd></div>
+  <div><dt>Enter</dt><dd>START</dd></div>
+  <div><dt>Backspace</dt><dd>SELECT</dd></div>
+</dl>
+<p id="credit">エミュレータ: <a href="https://github.com/thenick775/mgba" rel="noopener">mGBA (mgba-wasm 2.7.1)</a> / MPL-2.0</p>
+<div id="pad" aria-hidden="true">
+  <div id="dpad"></div>
+  <div class="bar" data-key="l">L</div>
+  <div class="bar" data-key="r">R</div>
+  <div class="round" data-key="b">B</div>
+  <div class="round" data-key="a">A</div>
+  <div class="bar select" data-key="select">SELECT</div>
+  <div class="bar start" data-key="start">START</div>
+</div>
+<script type="module">
+const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+               KeyX: "a", KeyZ: "b", KeyA: "l", KeyS: "r", Enter: "start", Backspace: "select" };
+
+const start = document.getElementById("start");
+const canvas = document.getElementById("canvas");
+const touch = matchMedia("(pointer: coarse)").matches;
+document.documentElement.classList.toggle("touch", touch);
+
+function fit() {
+  if (touch) {       // スマホは画面を優先して、整数倍でなくても目いっぱい広げる
+    document.documentElement.style.setProperty("--scale", Math.min(window.innerWidth / 240, window.innerHeight / 160));
+    return;
+  }
+  const scale = Math.min(window.innerWidth / 240, (window.innerHeight - 110) / 160);
+  document.documentElement.style.setProperty("--scale", scale >= 1 ? Math.floor(scale) : scale);
+}
+addEventListener("resize", fit);
+fit();
+
+let core = null;
+
+// URLの最後に ?status を付けて開くと、動作の状況を画面に表示する（不具合の調査用）
+const debug = new URLSearchParams(location.search).has("status");
+const notes = [];
+function note(text) { notes.push(String(text).slice(0, 160)); if (notes.length > 6) notes.shift(); }
+addEventListener("error", event => note("エラー: " + event.message));
+addEventListener("unhandledrejection", event => note("エラー: " + (event.reason?.message ?? event.reason)));
+
+function showDebug() {
+  const box = document.createElement("pre");
+  box.style.cssText = "position:fixed;left:4px;right:4px;top:45%;margin:0;font-size:11px;white-space:pre-wrap;word-break:break-all;pointer-events:none;z-index:9";
+  document.body.append(box);
+  let frames = 0;
+  core.addCoreCallbacks({ videoFrameEndedCallback: () => { ++frames; } });
+  const probe = document.createElement("canvas").getContext("webgl2");
+  const info = probe?.getExtension("WEBGL_debug_renderer_info");
+  const gpu = probe ? probe.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : probe.RENDERER) : "WebGL2なし";
+  setInterval(() => {
+    const area = canvas.getBoundingClientRect();
+    box.textContent = [`1秒のコマ数 ${frames} / 音 ${core.SDL2?.audioContext?.state} / 全画面 ${!!document.fullscreenElement}`,
+      `キャンバス ${canvas.width}x${canvas.height} 表示 ${Math.round(area.width)}x${Math.round(area.height)} 画面 ${innerWidth}x${innerHeight}`,
+      `GPU ${gpu}`, navigator.userAgent, ...notes].join("\n");
+    frames = 0;
+  }, 1000);
+}
+// 一瞬だけ押したボタンもゲームが読み取れるよう、最低でも MIN_PRESS_MS は押したままにする
+const MIN_PRESS_MS = 50;
+const held = new Map();      // ボタン名 → 押した時刻
+const pending = new Map();   // ボタン名 → 離す予約
+
+function press(name) {
+  clearTimeout(pending.get(name));
+  pending.delete(name);
+  if (held.has(name)) return;
+  held.set(name, performance.now());
+  core?.buttonPress(name);
+}
+function release(name) {
+  if (!held.has(name) || pending.has(name)) return;
+  const wait = held.get(name) + MIN_PRESS_MS - performance.now();
+  const finish = () => { held.delete(name); pending.delete(name); core?.buttonUnpress(name); };
+  if (wait <= 0) finish();
+  else pending.set(name, setTimeout(finish, wait));
+}
+function releaseAll() {
+  for (const name of [...held.keys()]) release(name);
+}
+
+// エミュレータはスレッドを使うので、ページが「隔離」されている必要がある。
+// サーバーがヘッダーを付けない場所（GitHub Pages）では sw.js を入れて1回だけ読み直す。
+// 戻り値が false のときは読み直し中
+async function ensureIsolated() {
+  if (crossOriginIsolated) { sessionStorage.removeItem("reloaded"); return true; }
+  if (!("serviceWorker" in navigator)) throw new Error("このブラウザには対応していません（プライベートブラウズなら通常のタブで開いてください）");
+  await navigator.serviceWorker.register("sw.js");
+  await navigator.serviceWorker.ready;
+  if (sessionStorage.getItem("reloaded")) throw new Error("このブラウザには対応していません");
+  sessionStorage.setItem("reloaded", "1");
+  location.reload();
+  return false;
+}
+
+async function load() {
+  if (!await ensureIsolated()) return;
+  const { default: mGBA } = await import("./mgba.js");
+  const module = await mGBA({ canvas, printErr: text => { note(text); console.warn(text); } });
+  await module.FSInit();
+  const response = await fetch("trial.gba", { cache: "no-cache" });
+  if (!response.ok) throw new Error("ROMが見つかりません（体験版をビルドしてください）");
+  const path = module.filePaths().gamePath + "/trial.gba";
+  module.FS.writeFile(path, new Uint8Array(await response.arrayBuffer()));
+  module.toggleInput(false);     // 内蔵のキー割り当ては使わず、下の処理で送る
+
+  // 途中状態の自動保存は使わない。ROMを作り直したあとに古い状態を読み込むと、その画面（真っ黒など）のまま固まる。
+  // 以前に保存された分も消す（ゲーム内の記録 = SRAM はそのまま残る）
+  module.setCoreSettings({ autoSaveStateEnable: false, restoreAutoSaveStateOnLoad: false });
+  const autosave = module.filePaths().autosave;
+  const stale = module.FS.readdir(autosave).filter(name => name !== "." && name !== "..");
+  for (const name of stale) module.FS.unlink(`${autosave}/${name}`);
+  if (stale.length) await module.FSSync();
+  note(`古い途中状態: ${stale.length}個`);
+
+  start.textContent = touch ? "タップでスタート" : "クリックでスタート";
+  start.disabled = false;
+  start.focus();
+  start.addEventListener("click", () => {
+    if (!module.loadGame(path)) { start.textContent = "ゲームを起動できませんでした"; return; }
+    core = module;
+    core.addCoreCallbacks({ saveDataUpdatedCallback: () => core.FSSync() });   // セーブをブラウザに残す
+    window.trialCore = core;
+    if (debug) showDebug();
+    start.hidden = true;
+    canvas.focus();
+  }, { once: true });
+}
+
+addEventListener("keydown", event => {
+  const name = KEYS[event.code];
+  if (!core || !name || event.ctrlKey || event.altKey || event.metaKey) return;
+  event.preventDefault();
+  if (!event.repeat) press(name);
+});
+addEventListener("keyup", event => {
+  const name = KEYS[event.code];
+  if (!core || !name) return;
+  release(name);
+});
+
+// 画面のボタン: 触れている指を毎回すべて調べ直す（押したまま隣のボタンへ滑らせても切り替わる）
+const pad = document.getElementById("pad");
+const dpad = document.getElementById("dpad");
+const buttons = [...pad.querySelectorAll("[data-key]")];
+let touched = new Set();
+const dpadFingers = new Set();     // 十字キーの上に置き始めた指。離すまで十字キー専用（隣のボタンに触れても反応しない）
+
+function onButton(finger, button, margin) {
+  const area = button.getBoundingClientRect();
+  return finger.clientX >= area.left - margin && finger.clientX <= area.right + margin &&
+         finger.clientY >= area.top - margin && finger.clientY <= area.bottom + margin;
+}
+
+function readTouches(event) {
+  if (!core) return;
+  event.preventDefault();
+  const now = new Set();
+  const box = dpad.getBoundingClientRect();
+  if (event.type === "touchstart") {
+    for (const finger of event.changedTouches) {
+      const distance = Math.hypot(finger.clientX - (box.left + box.width / 2), finger.clientY - (box.top + box.height / 2));
+      if (distance < box.width * 0.75 && !buttons.some(button => onButton(finger, button, 0))) dpadFingers.add(finger.identifier);
+    }
+  } else if (event.type !== "touchmove") {
+    for (const finger of event.changedTouches) dpadFingers.delete(finger.identifier);
+  }
+  for (const finger of event.touches) {
+    const x = finger.clientX - (box.left + box.width / 2);
+    const y = finger.clientY - (box.top + box.height / 2);
+    const distance = Math.hypot(x, y);
+    if (dpadFingers.has(finger.identifier)) {
+      if (distance > box.width * 0.1 && distance < box.width * 0.75) {      // 中央の遊び。斜めは8方向に分ける
+        if (Math.abs(x) > distance * 0.38) now.add(x < 0 ? "left" : "right");
+        if (Math.abs(y) > distance * 0.38) now.add(y < 0 ? "up" : "down");
+      }
+      continue;
+    }
+    for (const button of buttons) {
+      if (onButton(finger, button, 6)) now.add(button.dataset.key);
+    }
+  }
+  for (const name of touched) if (!now.has(name)) release(name);
+  for (const name of now) press(name);
+  touched = now;
+  for (const button of buttons) button.classList.toggle("on", now.has(button.dataset.key));
+}
+for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+  document.addEventListener(type, readTouches, { passive: false });
+}
+addEventListener("contextmenu", event => { if (touch) event.preventDefault(); });
+addEventListener("blur", releaseAll);
+
+// 別のタブを見ている間は止める
+document.addEventListener("visibilitychange", () => {
+  if (!core) return;
+  if (document.hidden) { releaseAll(); core.pauseGame(); core.pauseAudio(); }
+  else { core.resumeGame(); core.resumeAudio(); }
+});
+
+load().catch(error => { console.error(error); start.textContent = "読み込みに失敗しました: " + error.message; });
+</script>
+</body>
+</html>
